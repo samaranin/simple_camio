@@ -43,6 +43,8 @@ CnapMap has two photo and mask pairs. The model uses `Black_Map(First).png`
 with `CnapColor(First).png`. For the older map on a sheet with lettering, set
 `template_image` to `Black_Map.png` and `filename` to `NewCnapColor.png`.
 Do not mix the pairs: the mask is read at template pixel coordinates.
+The older mask has smoothed zone edges. The application loads it, but the
+strict preflight and the CnapMap test reject it.
 
 
 ## Web CamIO and SIM interoperability
