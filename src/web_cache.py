@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 
 from src.config import TTSConfig
+from src.tts.engine import installed_language_voices
 from src.web_archive import MAX_BYTES, sound_path
 
 
@@ -31,6 +32,12 @@ def location(stream, bundle):
         raise ValueError('Oversized package')
     stream.seek(0)
     key = ['web-v1', bundle, TTSConfig.VOICE, TTSConfig.GENERATED_SUBDIR, _digest(stream)]
+    # A map's language is unknown before its data is read. Installed language
+    # voices join the key, so speech made before such an install is not reused.
+    # Without any, the key stays as before and existing caches stay valid.
+    voices = installed_language_voices()
+    if voices:
+        key.append(voices)
     return root / hashlib.sha256(json.dumps(key).encode()).hexdigest()
 
 

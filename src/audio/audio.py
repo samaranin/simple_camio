@@ -268,7 +268,8 @@ class ZoneAudioPlayer:
             self._ready.put((jobs[job], str(job.output_path)))
 
         try:
-            engine.synthesize(list(jobs), progress=ready, cancel=self._cancel)
+            engine.synthesize(list(jobs), voice=engine.voice_for(self.model.get('lang')),
+                              progress=ready, cancel=self._cancel)
         except engine.TTSUnavailable as error:
             logger.warning("Cannot synthesize missing narration: %s", error)
         except Exception:

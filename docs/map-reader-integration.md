@@ -22,6 +22,12 @@ The maker and map JSON schema are unchanged.
   colliding replacements without overwriting or reusing another zone's recording;
   independent clips can still be generated.
 
+- An optional model field `lang` holds a language tag such as `en-GB`. It selects
+  the narration voice (see [other languages](tts-setup.md#other-languages)). A
+  value that is not a string is rejected. Without it, narration stays Ukrainian.
+- Web CamIO packages carry `metadata.longDescription` as `mapDescriptionText` with
+  `Audio/tts/map_description.wav`, and `metadata.lang` as `lang`.
+
 No map migration is required. Existing model files, images and recordings were
 not changed. New local maps, generated audio, voice models, test-copy folders,
 Python environments and unrelated macOS configuration changes are excluded.

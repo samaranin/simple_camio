@@ -88,6 +88,38 @@ below for why that decision is still open.
 `models/tts_voices/` is gitignored (see `.gitignore`), so the `.onnx` file
 was **not** committed here — only this document.
 
+## Other languages
+
+A map can name its language in the model field `lang`, or in `metadata.lang` of a
+`.camio` package. `TTSConfig.LANGUAGE_VOICES` maps the first part of the tag to a
+voice: `en-GB` and `en-US` use `en_US-ljspeech-medium`. Install it with:
+
+```bash
+BASE=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium
+curl -L -o models/tts_voices/en_US-ljspeech-medium.onnx      "$BASE/en_US-ljspeech-medium.onnx"
+curl -L -o models/tts_voices/en_US-ljspeech-medium.onnx.json "$BASE/en_US-ljspeech-medium.onnx.json"
+```
+
+The `.onnx` file is about 64 MB. The
+[model card](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/medium/MODEL_CARD)
+names the LJ Speech dataset, which is in the public domain.
+
+- No tag, `uk`, or a language without an entry uses `TTSConfig.VOICE`.
+- A language whose voice is not installed also uses `TTSConfig.VOICE`, and the
+  log names the missing voice.
+- `--voice` overrides both.
+- Text for a voice in `LANGUAGE_VOICES` keeps its capitals, so `WC` is read as
+  letters. Text for every other voice is lowercased, as the Ukrainian voice
+  needs (see below).
+- Usable clips are reused. After you change the language of a native map, run
+  the generator with `--force`, or the old clips stay.
+- Cached `.camio` speech is made again once after you install a language voice,
+  because installed language voices are part of the cache key.
+  The old cache directory stays on disk, as after a change of `TTSConfig.VOICE`.
+- A `.camio` package with `longDescription` needs the overview clip. Until it is
+  synthesized, `python -m src.map_reader` without `--allow-missing-audio`
+  reports it as missing, also when every zone has a recording.
+
 ## Synthesis sanity check (Step 3)
 
 ```bash
