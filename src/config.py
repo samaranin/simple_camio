@@ -388,6 +388,11 @@ class TTSConfig:
     # voice is not installed, is spoken with VOICE.
     LANGUAGE_VOICES = {'en': 'en_US-ljspeech-medium'}
 
+    # Speaker name for voices with several speakers, from speaker_id_map in the
+    # voice's .onnx.json. The Ukrainian voice has lada, mykyta and tetiana.
+    # A voice without this name uses its first speaker. Chosen by listening.
+    SPEAKER = 'tetiana'
+
     # Where the downloaded voice lives. Not committed - the model is ~77 MB.
     # See docs/tts-setup.md for the download command.
     VOICES_DIR = 'models/tts_voices'

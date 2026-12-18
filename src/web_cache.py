@@ -1,6 +1,7 @@
 """Content-addressed Web CamIO assets, separate from mutable Piper output."""
 
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,10 @@ def _digest(stream):
     return digest.hexdigest()
 
 
+def _stress_available():
+    return importlib.util.find_spec('ukrainian_word_stress') is not None
+
+
 def location(stream, bundle):
     override = os.environ.get('CAMIO_CACHE_DIR')
     if override == '':
@@ -31,7 +36,8 @@ def location(stream, bundle):
     if stream.seek(0, 2) > MAX_BYTES:
         raise ValueError('Oversized package')
     stream.seek(0)
-    key = ['web-v1', bundle, TTSConfig.VOICE, TTSConfig.GENERATED_SUBDIR, _digest(stream)]
+    key = ['web-v1', bundle, TTSConfig.VOICE, TTSConfig.GENERATED_SUBDIR, _digest(stream),
+           TTSConfig.SPEAKER, _stress_available()]
     # A map's language is unknown before its data is read. Installed language
     # voices join the key, so speech made before such an install is not reused.
     # Without any, the key stays as before and existing caches stay valid.

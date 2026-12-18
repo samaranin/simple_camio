@@ -12,3 +12,9 @@
 # Existing audio plays without Piper. Generated WAVs are excluded from Git.
 # GPL-3.0-or-later. See docs/tts-setup.md before redistribution.
 piper-tts>=1.7.0,<2.0
+
+# Stress marks for the Ukrainian voice are a separate install, because a plain
+# install of ukrainian-word-stress also pulls Stanza and PyTorch:
+#   uv pip install --python .venv/bin/python --no-deps ukrainian-word-stress==2.1.0
+#   uv pip install --python .venv/bin/python marisa-trie
+# See docs/tts-setup.md#stress-marks.

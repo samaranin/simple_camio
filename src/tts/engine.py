@@ -7,8 +7,11 @@ its ONNX runtime runs independently of MediaPipe. See docs/tts-setup.md
 for distribution and licensing considerations.
 """
 
+import functools
+import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,7 +38,79 @@ class SynthesisJob:
     output_path: Path
 
 
-def _phonemizable(text, voice):
+STRESS = '\u0301'
+
+# Words, with their stress marks. Hyphenated parts are separate words.
+_WORD = re.compile(r"[^\W\d_][\w\u0301'’ʼ]*")
+
+
+@functools.lru_cache(maxsize=1)
+def _stressifier():
+    """The dictionary from ukrainian-word-stress, or None when it is not installed."""
+    try:
+        from ukrainian_word_stress import Stressifier, StressSymbol
+    except ImportError:
+        logger.info('ukrainian-word-stress is not installed; stress is not marked. '
+                    'See docs/tts-setup.md.')
+        return None
+    # 'dictionary' never loads Stanza, which would download about 500 MB.
+    return Stressifier(stress_symbol=StressSymbol.CombiningAcuteAccent,
+                       disambiguation='dictionary')
+
+
+def _first_mark(match):
+    word = match.group()
+    first = word.find(STRESS)
+    if first < 0:
+        return word
+    return word[:first + 1] + word[first + 1:].replace(STRESS, '')
+
+
+def _stress(text):
+    """
+    Mark stressed vowels for a voice trained on marked text.
+
+    The dictionary keeps marks that the author wrote and skips words with two
+    readings (замок). For a word with two allowed stresses it marks both
+    (по́ми́лка). Both are correct, so keep the first.
+    """
+    try:
+        stressify = _stressifier()
+        if stressify is None:
+            return text
+        return _WORD.sub(_first_mark, stressify(text))
+    except Exception as error:  # a damaged package must not stop narration
+        logger.warning('Cannot mark stress, using plain text: %s', error)
+        return text
+
+
+def _voice_options(config_path):
+    """
+    Speaker ID and stress for a voice, from its .onnx.json.
+
+    Returns:
+        tuple[int | None, bool]: The ID of TTSConfig.SPEAKER when the voice has
+            that speaker, and whether to mark stress. Only Ukrainian voices that
+            read text directly and know the stress mark get stress marks.
+    """
+    try:
+        data = json.loads(Path(config_path).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None, False
+    if not isinstance(data, dict):
+        return None, False
+    speakers = data.get('speaker_id_map') or {}
+    speaker = speakers.get(TTSConfig.SPEAKER) if isinstance(speakers, dict) else None
+    if not isinstance(speaker, int):
+        speaker = None
+    language = data.get('language') or {}
+    stress = (data.get('phoneme_type') == 'text'
+              and isinstance(language, dict) and language.get('family') == 'uk'
+              and STRESS in (data.get('phoneme_id_map') or {}))
+    return speaker, stress
+
+
+def _phonemizable(text, voice, stress=False):
     """
     Prepare text for piper by lowercasing it, except for a language voice.
 
@@ -48,8 +123,11 @@ def _phonemizable(text, voice):
     also the zone name shown and logged elsewhere and has to stay capitalised.
 
     The voices in TTSConfig.LANGUAGE_VOICES keep capitals: English 'WC' is read
-    as letters only in capitals.
+    as letters only in capitals. Stress is marked first, so the dictionary sees
+    names in their usual form.
     """
+    if stress:
+        text = _stress(text)
     return text if voice in TTSConfig.LANGUAGE_VOICES.values() else text.lower()
 
 
@@ -213,7 +291,8 @@ def synthesize(jobs, *, piper_bin=None, voice=None, voices_dir=None, progress=No
 
     piper = resolve_piper(piper_bin)
     voice = voice or TTSConfig.VOICE
-    onnx, _ = resolve_voice(voice, voices_dir)
+    onnx, config = resolve_voice(voice, voices_dir)
+    speaker, stress = _voice_options(config)
 
     succeeded, failed = [], []
     for job in jobs:
@@ -226,7 +305,9 @@ def synthesize(jobs, *, piper_bin=None, voice=None, voices_dir=None, progress=No
                                              prefix=job.output_path.name + '.', suffix='.tmp') as tmp:
                 tmp_path = Path(tmp.name)
             command = [piper, '--model', str(onnx), '--output_file', str(tmp_path)]
-            result = _run(command, _phonemizable(job.text, voice), cancel)
+            if speaker is not None:
+                command += ['--speaker', str(speaker)]
+            result = _run(command, _phonemizable(job.text, voice, stress), cancel)
             if result.returncode or not valid_wav(tmp_path):
                 raise ValueError(f'Invalid Piper output (exit {result.returncode}): '
                                  f'{(result.stderr or "").strip()[:200]}')

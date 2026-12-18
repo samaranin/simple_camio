@@ -81,9 +81,53 @@ curl -L -o models/tts_voices/uk_UA-ukrainian_tts-medium.onnx.json "$BASE/uk_UA-u
 Result: `uk_UA-ukrainian_tts-medium.onnx` is 76,735,663 bytes (76.7 MB, as
 expected) and `uk_UA-ukrainian_tts-medium.onnx.json` is 2,002 bytes.
 
-**Chosen voice: `uk_UA-ukrainian_tts-medium`.** It was not swapped for
-`uk_UA-tetiana-high` or `uk_UA-lada-x_low` — see the WAV verification note
-below for why that decision is still open.
+**Chosen voice: `uk_UA-ukrainian_tts-medium`, speaker `tetiana`, with stress
+marks.** The user chose it by listening on 2026-12-18. The comparison had the
+same phrase from:
+
+- this voice with each of its speakers `lada`, `mykyta` and `tetiana`, with
+  and without stress marks;
+- `uk_UA-tetiana-high`, `uk_UA-mykyta-high`, `uk_UA-oleksa-high` and
+  `uk_UA-lada-medium`.
+
+The four separate voices use espeak phonemes. espeak puts its own stress,
+sometimes wrongly (`хрещати́к`), and ignores stress marks in the text.
+
+## Stress marks
+
+This voice reads letters, not phonemes. It was trained on text with a stress
+mark (U+0301) after each stressed vowel. Without marks it guesses the stress
+and often guesses wrongly. The engine marks stress with the dictionary from
+[ukrainian-word-stress](https://github.com/lang-uk/ukrainian-word-stress)
+(MIT license for the code). The source of the dictionary data is not stated
+there, so review it before redistribution.
+
+A plain install of the package also installs Stanza and PyTorch, which are
+too large for the Pi. Install it without them:
+
+```bash
+uv pip install --python .venv/bin/python --no-deps ukrainian-word-stress==2.1.0
+uv pip install --python .venv/bin/python marisa-trie
+```
+
+- Stress is marked only for Ukrainian voices whose `.onnx.json` has
+  `phoneme_type: text` and U+0301 in `phoneme_id_map`.
+- The engine uses only the dictionary. It never loads Stanza.
+- Words with two readings (`замок`, `поверх`) stay unmarked, and the voice
+  guesses. To fix one, write the mark in the text yourself: `за́мок`. The
+  engine keeps marks that the author wrote.
+- When a word has two allowed stresses (`по́ми́лка`), the engine keeps the
+  first mark.
+- Without the package, synthesis works as before, without marks.
+- `marisa-trie` has wheels for 64-bit Raspberry Pi OS with Python 3.11–3.13.
+  Installation on a Raspberry Pi 4 is not verified.
+
+`TTSConfig.SPEAKER` names the speaker. A voice without that name in its
+`speaker_id_map` uses its first speaker.
+
+Usable clips are reused. To hear the new speaker and stress in a native map,
+run the generator with `--force`. Cached `.camio` speech is made again once,
+because the speaker and the presence of the package are part of the cache key.
 
 `models/tts_voices/` is gitignored (see `.gitignore`), so the `.onnx` file
 was **not** committed here — only this document.
@@ -226,8 +270,8 @@ an optimization.
 
 ## Summary
 
-- Voice for `TTSConfig.VOICE`: `uk_UA-ukrainian_tts-medium`
-  (pending human listening confirmation of `/tmp/probe.wav`).
+- Voice for `TTSConfig.VOICE`: `uk_UA-ukrainian_tts-medium`, speaker
+  `tetiana`, with stress marks (chosen by listening on 2026-12-18).
 - Per-clip cost on this dev machine (a baseline only, not the Raspberry Pi
   number): ~1.59s cold single clip, ~1.99s/clip amortized over 5 separate
   processes.
