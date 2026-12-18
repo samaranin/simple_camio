@@ -367,8 +367,9 @@ python -m src.tts.generate_audio --input1 models/SolarSystem/SolarSystem.json
 ```
 
 Existing recordings and valid generated clips are reused. Use `--force`
-after editing narration text, or to remake clips with a new speaker or with
-stress marks. The CLI updates legacy paths when needed
+after editing narration text. It also replaces recordings with synthesized
+speech. To remake only synthesized clips, for example with a new speaker or
+stress marks, move the generated `tts/*.wav` files away and run again. The CLI updates legacy paths when needed
 after successful generation. Standard editor paths stay unchanged.
 Copy the model folder including its audio to the device.
 

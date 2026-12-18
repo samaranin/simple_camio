@@ -126,7 +126,9 @@ uv pip install --python .venv/bin/python marisa-trie
 `speaker_id_map` uses its first speaker.
 
 Usable clips are reused. To hear the new speaker and stress in a native map,
-run the generator with `--force`. Cached `.camio` speech is made again once,
+move its generated `tts/*.wav` clips away and run the generator again. Do not
+use `--force` for this on a map with recordings: it points the JSON at
+synthesized clips instead of the recordings. Cached `.camio` speech is made again once,
 because the speaker and the presence of the package are part of the cache key.
 
 `models/tts_voices/` is gitignored (see `.gitignore`), so the `.onnx` file
@@ -155,8 +157,9 @@ names the LJ Speech dataset, which is in the public domain.
 - Text for a voice in `LANGUAGE_VOICES` keeps its capitals, so `WC` is read as
   letters. Text for every other voice is lowercased, as the Ukrainian voice
   needs (see below).
-- Usable clips are reused. After you change the language of a native map, run
-  the generator with `--force`, or the old clips stay.
+- Usable clips are reused. After you change the language of a native map, move
+  its generated `tts/*.wav` clips away and run the generator again, or the old
+  clips stay. `--force` also replaces recordings.
 - Cached `.camio` speech is made again once after you install a language voice,
   because installed language voices are part of the cache key.
   The old cache directory stays on disk, as after a change of `TTSConfig.VOICE`.
