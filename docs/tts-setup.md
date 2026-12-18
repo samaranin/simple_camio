@@ -108,12 +108,17 @@ names the LJ Speech dataset, which is in the public domain.
 - A language whose voice is not installed also uses `TTSConfig.VOICE`, and the
   log names the missing voice.
 - `--voice` overrides both.
-- Text for the Ukrainian voice is lowercased (see below). Text for a voice in
-  `LANGUAGE_VOICES` keeps its capitals, so `WC` is read as letters.
+- Text for a voice in `LANGUAGE_VOICES` keeps its capitals, so `WC` is read as
+  letters. Text for every other voice is lowercased, as the Ukrainian voice
+  needs (see below).
 - Usable clips are reused. After you change the language of a native map, run
   the generator with `--force`, or the old clips stay.
 - Cached `.camio` speech is made again once after you install a language voice,
   because installed language voices are part of the cache key.
+  The old cache directory stays on disk, as after a change of `TTSConfig.VOICE`.
+- A `.camio` package with `longDescription` needs the overview clip. Until it is
+  synthesized, `python -m src.map_reader` without `--allow-missing-audio`
+  reports it as missing, also when every zone has a recording.
 
 ## Synthesis sanity check (Step 3)
 
