@@ -358,14 +358,18 @@ recordings for UkraineMap, CnapMap and Heart. Their map overviews and the
 SolarSystem has no overview text. Git ignores generated WAVs.
 
 Install [Piper and the Ukrainian voice](docs/tts-setup.md) on the build
-machine. Run this command for each model you deploy.
+machine. Also install the [stress dictionary](docs/tts-setup.md#stress-marks):
+without it, the voice often stresses words wrongly. Run this command for each
+model you deploy.
 
 ```bash
 python -m src.tts.generate_audio --input1 models/SolarSystem/SolarSystem.json
 ```
 
 Existing recordings and valid generated clips are reused. Use `--force`
-after editing narration text. The CLI updates legacy paths when needed
+after editing narration text. It also replaces recordings with synthesized
+speech. To remake only synthesized clips, for example with a new speaker or
+stress marks, move the generated `tts/*.wav` files away and run again. The CLI updates legacy paths when needed
 after successful generation. Standard editor paths stay unchanged.
 Copy the model folder including its audio to the device.
 

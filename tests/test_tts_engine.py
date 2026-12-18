@@ -239,3 +239,114 @@ def test_a_language_voice_keeps_capitals(english, stub_piper, tmp_path):
     engine.synthesize([engine.SynthesisJob(text='WC', output_path=tmp_path / 'a.wav')],
                       piper_bin=str(stub_piper), voice='en_stub', voices_dir=english)
     assert [p.read_text(encoding='utf-8') for p in tmp_path.glob('*.txt')] == ['WC']
+
+
+def _voice_json(directory, name, **data):
+    import json
+    (directory / f'{name}.onnx').write_bytes(b'stub')
+    (directory / f'{name}.onnx.json').write_text(json.dumps(data), encoding='utf-8')
+
+
+def _commands(monkeypatch):
+    """Record each piper command line and the text it got."""
+    seen = []
+    real = engine._run
+
+    def run(command, text, cancel):
+        seen.append((command, text))
+        return real(command, text, cancel)
+
+    monkeypatch.setattr(engine, '_run', run)
+    return seen
+
+
+UK_TEXT_VOICE = dict(phoneme_type='text', language={'family': 'uk'},
+                     phoneme_id_map={'а': [1], '\u0301': [2]},
+                     speaker_id_map={'lada': 0, 'mykyta': 1, 'tetiana': 2})
+
+
+def test_the_configured_speaker_is_passed_by_name(monkeypatch, stub_piper, stub_voice, tmp_path):
+    from src.config import TTSConfig
+    monkeypatch.setattr(TTSConfig, 'SPEAKER', 'tetiana')
+    _voice_json(stub_voice, 'uk_multi', **UK_TEXT_VOICE)
+    seen = _commands(monkeypatch)
+    engine.synthesize([engine.SynthesisJob('кабінет', tmp_path / 'a.wav')],
+                      piper_bin=str(stub_piper), voice='uk_multi', voices_dir=stub_voice)
+    command = seen[0][0]
+    assert command[command.index('--speaker') + 1] == '2'
+
+
+@pytest.mark.parametrize('speaker, data', [
+    ('tetiana', {}),                                   # single-speaker voice
+    ('nobody', {'speaker_id_map': {'lada': 0}}),       # name not in this voice
+    (None, {'speaker_id_map': {'lada': 0}}),           # no speaker configured
+])
+def test_no_speaker_flag_when_the_voice_has_no_such_speaker(
+        monkeypatch, stub_piper, stub_voice, tmp_path, speaker, data):
+    from src.config import TTSConfig
+    monkeypatch.setattr(TTSConfig, 'SPEAKER', speaker)
+    _voice_json(stub_voice, 'one', **data)
+    seen = _commands(monkeypatch)
+    engine.synthesize([engine.SynthesisJob('a', tmp_path / 'a.wav')],
+                      piper_bin=str(stub_piper), voice='one', voices_dir=stub_voice)
+    assert '--speaker' not in seen[0][0]
+
+
+def test_stress_is_marked_before_lowercasing(monkeypatch, stub_piper, stub_voice, tmp_path):
+    _voice_json(stub_voice, 'uk_multi', **UK_TEXT_VOICE)
+    monkeypatch.setattr(engine, '_stress', lambda text: text.replace('Хрещатик', 'Хреща\u0301тик'))
+    seen = _commands(monkeypatch)
+    engine.synthesize([engine.SynthesisJob('Хрещатик', tmp_path / 'a.wav')],
+                      piper_bin=str(stub_piper), voice='uk_multi', voices_dir=stub_voice)
+    assert seen[0][1] == 'хреща\u0301тик'
+
+
+@pytest.mark.parametrize('data', [
+    {},                                                                    # stub voice
+    dict(UK_TEXT_VOICE, phoneme_type='espeak'),                            # espeak ignores the mark
+    dict(UK_TEXT_VOICE, phoneme_id_map={'а': [1]}),                        # no mark in the alphabet
+    dict(UK_TEXT_VOICE, language={'family': 'ru'}),                        # not Ukrainian
+])
+def test_stress_only_for_ukrainian_voices_that_know_the_mark(
+        monkeypatch, stub_piper, stub_voice, tmp_path, data):
+    _voice_json(stub_voice, 'other', **data)
+    monkeypatch.setattr(engine, '_stress', lambda text: pytest.fail('stress must not run'))
+    seen = _commands(monkeypatch)
+    engine.synthesize([engine.SynthesisJob('Хрещатик', tmp_path / 'a.wav')],
+                      piper_bin=str(stub_piper), voice='other', voices_dir=stub_voice)
+    assert seen[0][1] == 'хрещатик'
+
+
+class _FakeStressifier:
+    def __init__(self, **kwargs):
+        assert kwargs['disambiguation'] == 'dictionary'
+
+    def __call__(self, text):
+        marks = {'надання': 'нада\u0301ння\u0301', 'кабінет': 'кабіне\u0301т', 'за\u0301мок': 'за\u0301мок'}
+        return ' '.join(marks.get(word, word) for word in text.split(' '))
+
+
+def test_stress_keeps_the_first_of_two_allowed_marks(monkeypatch):
+    monkeypatch.setattr(engine, '_stressifier', lambda: _FakeStressifier(disambiguation='dictionary'))
+    assert engine._stress('надання кабінет за\u0301мок поверх') == \
+        'нада\u0301ння кабіне\u0301т за\u0301мок поверх'
+
+
+def test_stress_errors_leave_the_text_alone(monkeypatch, caplog):
+    def broken():
+        raise RuntimeError('trie is damaged')
+
+    monkeypatch.setattr(engine, '_stressifier', broken)
+    assert engine._stress('кабінет') == 'кабінет'
+    assert 'stress' in caplog.text
+
+
+def test_missing_stress_package_leaves_the_text_alone(monkeypatch):
+    monkeypatch.setattr(engine, '_stressifier', lambda: None)
+    assert engine._stress('кабінет') == 'кабінет'
+
+
+def test_the_real_dictionary_when_installed():
+    pytest.importorskip('ukrainian_word_stress')
+    engine._stressifier.cache_clear()
+    assert engine._stress('Кабінет директора') == 'Кабіне\u0301т дире\u0301ктора'

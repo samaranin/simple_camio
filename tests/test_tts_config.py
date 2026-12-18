@@ -7,6 +7,7 @@ def test_voice_and_paths_are_configured():
     assert TTSConfig.VOICE == 'uk_UA-ukrainian_tts-medium'
     assert TTSConfig.VOICES_DIR == 'models/tts_voices'
     assert TTSConfig.GENERATED_SUBDIR == 'tts'
+    assert TTSConfig.SPEAKER == 'tetiana'
 
 
 def test_runtime_fallback_is_on_by_default():

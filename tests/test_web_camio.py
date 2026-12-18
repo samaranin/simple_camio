@@ -433,3 +433,19 @@ def test_installing_a_language_voice_rebuilds_cached_speech(tmp_path, files, mon
     after = read_map(source)['filename']
     assert after != before
     assert read_map(source)['filename'] == after
+
+
+@pytest.mark.parametrize('change', ['speaker', 'stress'])
+def test_speaker_and_stress_are_part_of_the_cache_key(tmp_path, files, monkeypatch, change):
+    from src.config import TTSConfig
+    from src import web_cache
+
+    monkeypatch.setenv('CAMIO_CACHE_DIR', str(tmp_path / 'cache'))
+    monkeypatch.setattr(web_cache, '_stress_available', lambda: False)
+    source = package(tmp_path, files)
+    before = read_map(source)['filename']
+    if change == 'speaker':
+        monkeypatch.setattr(TTSConfig, 'SPEAKER', 'mykyta')
+    else:
+        monkeypatch.setattr(web_cache, '_stress_available', lambda: True)
+    assert read_map(source)['filename'] != before
