@@ -1,6 +1,7 @@
 """Adapt Web CamIO packages and SIM bundles to native runtime models."""
 
 import logging
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -112,6 +113,26 @@ def _text(obj, key, default=''):
     return value.strip()
 
 
+def _optional(metadata):
+    """Overview and language. Packages with bad values open today, so ignore them."""
+    log = logging.getLogger(__name__)
+    result = {}
+    try:
+        overview = _text(metadata, 'longDescription')
+    except ValueError:
+        log.warning('Web CamIO longDescription ignored: expected text up to 4096 characters')
+        overview = ''
+    if overview:
+        result.update(mapDescriptionText=overview,
+                      map_description='Audio/tts/map_description.wav')
+    lang = metadata.get('lang')
+    if isinstance(lang, str) and re.fullmatch(r'[A-Za-z]{2,3}([-_][A-Za-z0-9]{1,8}){0,4}', lang.strip()):
+        result['lang'] = lang.strip()
+    elif lang is not None and not (isinstance(lang, str) and not lang.strip()):
+        log.warning('Web CamIO lang ignored: expected a language tag such as uk-UA')
+    return result
+
+
 def _convert(document, fallback_name):
     if not isinstance(document, dict) or not isinstance(document.get('metadata'), dict):
         raise ValueError('Expected Web CamIO metadata')
@@ -125,6 +146,7 @@ def _convert(document, fallback_name):
         'blipsound': 'MP3/quick_blip.wav', 'heartbeat': 'MP3/heartbeat.wav',
         'crickets': 'MP3/crickets.mp3', 'hotspots': [],
     }
+    model.update(_optional(document['metadata']))
     for index, zone in enumerate(zones, 1):
         title = _text(zone, 'title') if isinstance(zone, dict) else ''
         if not title:

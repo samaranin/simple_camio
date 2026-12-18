@@ -383,6 +383,11 @@ class TTSConfig:
     # <VOICE>.onnx and <VOICE>.onnx.json
     VOICE = 'uk_UA-ukrainian_tts-medium'
 
+    # Voices for other map languages, by the first part of the model's 'lang'
+    # tag ('en-GB' -> 'en'). A map in a language that is not listed, or whose
+    # voice is not installed, is spoken with VOICE.
+    LANGUAGE_VOICES = {'en': 'en_US-ljspeech-medium'}
+
     # Where the downloaded voice lives. Not committed - the model is ~77 MB.
     # See docs/tts-setup.md for the download command.
     VOICES_DIR = 'models/tts_voices'

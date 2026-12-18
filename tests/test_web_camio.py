@@ -366,3 +366,70 @@ def test_preflight_decode_failure_even_when_missing_allowed(tmp_path, files, mon
     monkeypatch.setattr(audio, 'AUDIO_BACKEND', None)
     assert main() == 1
     assert 'No audio backend' in capsys.readouterr().out
+
+
+def _metadata(files, **metadata):
+    doc = json.loads(files['data.json'])
+    doc['metadata'].update(metadata)
+    files['data.json'] = json.dumps(doc)
+
+
+def test_overview_and_language_are_carried_over(tmp_path, files):
+    _metadata(files, lang='en-GB', longDescription='  A school floor.  ')
+    model = read_map(package(tmp_path, files))
+    try:
+        assert model['lang'] == 'en-GB'
+        assert model['mapDescriptionText'] == 'A school floor.'
+        assert Path(model['map_description']).as_posix().endswith('Audio/tts/map_description.wav')
+        overview = [e for e in narration_entries(model) if e.kind == 'map_description']
+        assert [e.text for e in overview] == ['A school floor.']
+    finally:
+        model.close()
+
+
+@pytest.mark.parametrize('metadata', [
+    {'longDescription': ''}, {'longDescription': '   '}, {'longDescription': 42},
+    {'longDescription': 'x' * 4097}, {'longDescription': 'a\x00b'}, {'longDescription': '\ud800'},
+    {'lang': 42}, {'lang': ''}, {'lang': 'not a tag!'}, {'lang': 'x' * 100},
+])
+def test_bad_or_empty_overview_and_language_are_ignored(tmp_path, files, metadata, caplog):
+    """Such packages open today, so they must keep opening."""
+    _metadata(files, **metadata)
+    model = read_map(package(tmp_path, files))
+    try:
+        assert 'map_description' not in model and 'mapDescriptionText' not in model
+        assert 'lang' not in model
+        if any(isinstance(v, str) and not v.strip() for v in metadata.values()):
+            assert not caplog.text
+        else:
+            assert 'ignored' in caplog.text
+    finally:
+        model.close()
+
+
+def test_native_language_must_be_a_string(tmp_path):
+    from src.map_reader import resolve_model
+    document = {'model': {'lang': 42, 'hotspots': []}}
+    with pytest.raises(ValueError, match='lang'):
+        resolve_model(document, tmp_path / 'map.json')
+    document['model']['lang'] = 'en'
+    assert resolve_model(document, tmp_path / 'map.json')['lang'] == 'en'
+
+
+def test_installing_a_language_voice_rebuilds_cached_speech(tmp_path, files, monkeypatch):
+    from src.config import TTSConfig
+
+    monkeypatch.setenv('CAMIO_CACHE_DIR', str(tmp_path / 'cache'))
+    voices = tmp_path / 'voices'
+    voices.mkdir()
+    monkeypatch.setattr(TTSConfig, 'VOICES_DIR', str(voices))
+    monkeypatch.setattr(TTSConfig, 'LANGUAGE_VOICES', {'en': 'en_stub'})
+    _metadata(files, lang='en')
+    source = package(tmp_path, files)
+    before = read_map(source)['filename']
+    assert read_map(source)['filename'] == before
+    for name in ('en_stub.onnx', 'en_stub.onnx.json'):
+        (voices / name).write_bytes(b'stub')
+    after = read_map(source)['filename']
+    assert after != before
+    assert read_map(source)['filename'] == after

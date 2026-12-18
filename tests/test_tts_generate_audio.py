@@ -267,3 +267,32 @@ def test_existing_generated_zone_does_not_replace_missing_overview(
     before = path.read_bytes()
     assert _run(path, stub_piper, stub_voice) == 0
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize('lang, override, expected', [
+    (None, None, 'uk_default'),
+    ('en-GB', None, 'en_stub'),
+    ('en-GB', 'test_voice', 'test_voice'),  # --voice wins over the model language
+])
+def test_the_model_language_selects_the_voice(tmp_path, stub_voice, monkeypatch,
+                                              lang, override, expected):
+    from src.config import TTSConfig
+    from src.tts import engine
+    monkeypatch.setattr(TTSConfig, 'VOICE', 'uk_default')
+    monkeypatch.setattr(TTSConfig, 'LANGUAGE_VOICES', {'en': 'en_stub'})
+    for name in ('en_stub.onnx', 'en_stub.onnx.json'):
+        (stub_voice / name).write_bytes(b'stub')
+    used = []
+
+    def fake_synthesize(jobs, **kwargs):
+        used.append(kwargs['voice'])
+        return [], list(jobs)
+
+    monkeypatch.setattr(engine, 'synthesize', fake_synthesize)
+    model = {'hotspots': [{'textDescription': 'Room', 'audioDescription': 'audio/room.wav'}]}
+    if lang:
+        model['lang'] = lang
+    path = tmp_path / 'model.json'
+    path.write_text(json.dumps({'model': model}), encoding='utf-8')
+    generate_audio.generate_for_model(path, voice=override, voices_dir=stub_voice)
+    assert used == [expected]

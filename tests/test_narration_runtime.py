@@ -40,7 +40,7 @@ def test_synthesis_is_async_and_only_consumer_loads_clips(tmp_path, monkeypatch)
     entered, release = threading.Event(), threading.Event()
     loaded, played = [], []
 
-    def synthesize(jobs, *, progress, cancel):
+    def synthesize(jobs, *, progress, cancel, voice=None):
         entered.set()
         if not release.wait(3):
             return

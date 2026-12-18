@@ -35,9 +35,9 @@ class SynthesisJob:
     output_path: Path
 
 
-def _phonemizable(text):
+def _phonemizable(text, voice):
     """
-    Prepare text for piper by lowercasing it.
+    Prepare text for piper by lowercasing it, except for a language voice.
 
     The uk_UA voices' phoneme id maps have no entries for capital Cyrillic:
     'Хрещатик' logs "Missing phoneme from id map: Х" and is synthesized without
@@ -46,8 +46,11 @@ def _phonemizable(text):
 
     It belongs here rather than in the narration text, because textDescription is
     also the zone name shown and logged elsewhere and has to stay capitalised.
+
+    The voices in TTSConfig.LANGUAGE_VOICES keep capitals: English 'WC' is read
+    as letters only in capitals.
     """
-    return text.lower()
+    return text if voice in TTSConfig.LANGUAGE_VOICES.values() else text.lower()
 
 
 def resolve_piper(piper_bin=None):
@@ -124,6 +127,41 @@ def resolve_voice(voice=None, voices_dir=None):
     return onnx, config
 
 
+def _installed(voice, voices_dir=None):
+    try:
+        resolve_voice(voice, voices_dir)
+    except TTSUnavailable:
+        return False
+    return True
+
+
+def installed_language_voices(voices_dir=None):
+    """The voices from TTSConfig.LANGUAGE_VOICES whose two files are present."""
+    return sorted(voice for voice in set(TTSConfig.LANGUAGE_VOICES.values())
+                  if _installed(voice, voices_dir))
+
+
+def voice_for(lang, voices_dir=None):
+    """
+    The voice for a map language tag such as 'en-GB'.
+
+    Returns TTSConfig.VOICE when the tag is missing, not a string, or names a
+    language without an entry in TTSConfig.LANGUAGE_VOICES. When the entry
+    exists but its files do not, logs a warning and returns TTSConfig.VOICE.
+    """
+    if not isinstance(lang, str):
+        return TTSConfig.VOICE
+    code = lang.strip().replace('_', '-').split('-')[0].casefold()
+    voice = TTSConfig.LANGUAGE_VOICES.get(code)
+    if voice is None:
+        return TTSConfig.VOICE
+    if _installed(voice, voices_dir):
+        return voice
+    logger.warning("The %s voice %s is not installed; using %s. See docs/tts-setup.md.",
+                   code, voice, TTSConfig.VOICE)
+    return TTSConfig.VOICE
+
+
 def _run(command, text, cancel):
     if cancel is None:
         return subprocess.run(command, input=text, text=True, capture_output=True,
@@ -174,6 +212,7 @@ def synthesize(jobs, *, piper_bin=None, voice=None, voices_dir=None, progress=No
         return [], []
 
     piper = resolve_piper(piper_bin)
+    voice = voice or TTSConfig.VOICE
     onnx, _ = resolve_voice(voice, voices_dir)
 
     succeeded, failed = [], []
@@ -187,7 +226,7 @@ def synthesize(jobs, *, piper_bin=None, voice=None, voices_dir=None, progress=No
                                              prefix=job.output_path.name + '.', suffix='.tmp') as tmp:
                 tmp_path = Path(tmp.name)
             command = [piper, '--model', str(onnx), '--output_file', str(tmp_path)]
-            result = _run(command, _phonemizable(job.text), cancel)
+            result = _run(command, _phonemizable(job.text, voice), cancel)
             if result.returncode or not valid_wav(tmp_path):
                 raise ValueError(f'Invalid Piper output (exit {result.returncode}): '
                                  f'{(result.stderr or "").strip()[:200]}')

@@ -28,6 +28,7 @@ def generate_for_model(model_path, *, force=False, voice=None, voices_dir=None,
         model_path: Path to the model JSON.
         force (bool): Regenerate audio that already exists.
         voice, voices_dir, piper_bin: Overrides passed through to the engine.
+            Without voice, the model's 'lang' selects it (engine.voice_for).
 
     Returns:
         int: How many entries failed. 0 means everything asked for was produced.
@@ -72,6 +73,7 @@ def generate_for_model(model_path, *, force=False, voice=None, voices_dir=None,
     def report(done, total, job):
         logger.info(f'synthesized {done}/{total}: {job.output_path.name}')
 
+    voice = voice or engine.voice_for(model.get('lang'), voices_dir)
     try:
         succeeded, failed = engine.synthesize(
             jobs, piper_bin=piper_bin, voice=voice, voices_dir=voices_dir,
@@ -136,7 +138,7 @@ def main(argv=None):
     parser.add_argument('--force', action='store_true',
                         help='Regenerate audio that already exists')
     parser.add_argument('--voice', default=None,
-                        help='Override TTSConfig.VOICE')
+                        help="Override TTSConfig.VOICE and the model's language voice")
     parser.add_argument('--voices-dir', default=None,
                         help='Override TTSConfig.VOICES_DIR')
     parser.add_argument('--piper-bin', default=None,

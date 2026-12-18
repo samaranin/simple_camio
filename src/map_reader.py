@@ -124,7 +124,7 @@ def resolve_model(document, model_file, app_root=APP_ROOT, *, exact_audio=False)
             if detail.suffix.lower() != '.wav':
                 raise ValueError('Expected a WAV detailAudio path')
             hotspot['detailAudio'] = str(detail)
-    for field in ('map_description', 'mapDescriptionText'):
+    for field in ('map_description', 'mapDescriptionText', 'lang'):
         if model.get(field) is not None and not isinstance(model[field], str):
             raise ValueError(f'{field} must be a string')
     labels = Counter(_label(h.get('textDescription')) for h in hotspots)

@@ -190,3 +190,52 @@ def test_an_interrupted_synthesis_never_leaves_a_partial_file_at_the_destination
     assert ok == []
     assert not out.exists(), \
         'an interrupted run must never leave a partial file at the destination'
+
+
+@pytest.fixture
+def english(monkeypatch, stub_voice):
+    """Point language voices at the stub directory, so real installed voices do not matter."""
+    from src.config import TTSConfig
+    monkeypatch.setattr(TTSConfig, 'VOICES_DIR', str(stub_voice))
+    monkeypatch.setattr(TTSConfig, 'LANGUAGE_VOICES', {'en': 'en_stub'})
+    return stub_voice
+
+
+def _install(directory, voice):
+    (directory / f'{voice}.onnx').write_bytes(b'stub')
+    (directory / f'{voice}.onnx.json').write_text('{}', encoding='utf-8')
+
+
+@pytest.mark.parametrize('lang', [None, '', 'uk', 'uk-UA', 'fr-FR', 42, ['en']])
+def test_voice_for_keeps_the_default_voice(english, lang):
+    from src.config import TTSConfig
+    _install(english, 'en_stub')
+    assert engine.voice_for(lang) == TTSConfig.VOICE
+
+
+@pytest.mark.parametrize('lang', ['en', 'en-GB', 'EN_us', ' en-US '])
+def test_voice_for_picks_an_installed_language_voice(english, lang):
+    _install(english, 'en_stub')
+    assert engine.voice_for(lang) == 'en_stub'
+
+
+def test_voice_for_falls_back_with_a_warning_when_the_voice_is_missing(english, caplog):
+    from src.config import TTSConfig
+    assert engine.voice_for('en-US') == TTSConfig.VOICE
+    assert 'en_stub' in caplog.text
+
+
+def test_installed_language_voices_lists_only_complete_voices(english):
+    assert engine.installed_language_voices() == []
+    (english / 'en_stub.onnx').write_bytes(b'half')
+    assert engine.installed_language_voices() == []
+    _install(english, 'en_stub')
+    assert engine.installed_language_voices() == ['en_stub']
+
+
+def test_a_language_voice_keeps_capitals(english, stub_piper, tmp_path):
+    """Lowercasing is for the Ukrainian voices. English 'WC' must stay letters."""
+    _install(english, 'en_stub')
+    engine.synthesize([engine.SynthesisJob(text='WC', output_path=tmp_path / 'a.wav')],
+                      piper_bin=str(stub_piper), voice='en_stub', voices_dir=english)
+    assert [p.read_text(encoding='utf-8') for p in tmp_path.glob('*.txt')] == ['WC']

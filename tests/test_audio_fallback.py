@@ -334,3 +334,26 @@ def test_generated_replacement_cannot_adopt_another_zones_recording(monkeypatch,
     assert model['hotspots'][0]['audioDescription'] == missing
     assert model['hotspots'][1]['audioDescription'] == str(recording)
     assert recording.read_bytes() == WAV
+
+
+@pytest.mark.parametrize('lang, voice', [(None, None), ('en-US', 'en_stub'), ('uk-UA', None)])
+def test_the_model_language_selects_the_voice(monkeypatch, tmp_path, lang, voice):
+    from src.config import TTSConfig
+    voices = tmp_path / 'voices'
+    voices.mkdir()
+    for name in ('en_stub.onnx', 'en_stub.onnx.json'):
+        (voices / name).write_bytes(b'stub')
+    monkeypatch.setattr(TTSConfig, 'VOICES_DIR', str(voices))
+    monkeypatch.setattr(TTSConfig, 'LANGUAGE_VOICES', {'en': 'en_stub'})
+    used = []
+
+    def fake_synthesize(jobs, **kwargs):
+        used.append(kwargs.get('voice'))
+        return [], list(jobs)
+
+    monkeypatch.setattr(engine, 'synthesize', fake_synthesize)
+    model = _model(tmp_path)
+    if lang:
+        model['lang'] = lang
+    _run_fallback(model)
+    assert used == [voice or TTSConfig.VOICE]

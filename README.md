@@ -56,6 +56,12 @@ for cache timing, service configuration and physical tests.
   nonempty `title` and a unique RGB integer triple in `color`. The optional
   `description` supplies detailed narration. IDs follow list order, so repeated
   titles have separate audio paths. Web options do not override local settings.
+- `metadata.longDescription` is the map overview. It is spoken when a hand
+  appears, as `mapDescriptionText` in native maps. An empty, non-text or
+  over-4096-character value is ignored with a warning.
+- `metadata.lang` (for example `uk-UA` or `en-GB`) selects the
+  [narration voice](docs/tts-setup.md#other-languages). A value that is not a
+  language tag is ignored with a warning.
 - Use matching 8-bit PNG dimensions up to 8 million pixels and 8192 pixels
   per side. Templates with transparency are composited onto white paper.
   The mask must be opaque with white background. Keep at least one exact
