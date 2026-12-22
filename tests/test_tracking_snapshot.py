@@ -7,6 +7,7 @@ import threading
 import numpy as np
 import pytest
 
+from src.core.mirror import MirrorState
 from src.core.workers import SIFTWorker
 
 
@@ -25,11 +26,11 @@ class FakeDetector:
             return "SEARCHING FOR MAP"
         return f"TRACKING (Age:{self.frames_since_last_detection})"
 
-    def find_map(self):
+    def find_map(self, shift=0):
         """Simulate a successful detection, the way the real detector does."""
         self.H = np.eye(3)
         self.requires_homography = False
-        self.last_rect_pts = np.zeros((4, 1, 2))
+        self.last_rect_pts = np.full((4, 1, 2), float(shift))
         self.frames_since_last_detection = 0
         self.homography_updated = True
 
@@ -89,7 +90,7 @@ def test_generation_increments_once_per_detection(worker):
     worker._publish()
     assert worker.snapshot.detect_generation == 1
 
-    worker.sift_detector.find_map()
+    worker.sift_detector.find_map(shift=100)
     worker._publish()
     assert worker.snapshot.detect_generation == 2
 
@@ -98,7 +99,7 @@ def test_generation_survives_two_detections_between_reads(worker):
     """The lost-notification race: two detections with no consumer read in between."""
     worker.sift_detector.find_map()
     worker._publish()
-    worker.sift_detector.find_map()
+    worker.sift_detector.find_map(shift=100)
     worker._publish()
 
     assert worker.snapshot.detect_generation == 2
@@ -136,3 +137,51 @@ def test_a_failure_while_publishing_does_not_kill_the_worker():
 
     assert detector.status_calls == 1
     assert worker.snapshot.detect_generation == 0
+
+
+class RecheckDetector(FakeDetector):
+    """The periodic check fails, then one re-detection runs."""
+
+    def __init__(self, found, shift):
+        super().__init__()
+        self.found, self.shift, self.worker = found, shift, None
+
+    def quick_validate_position(self, frame):
+        self.requires_homography = True
+        self.last_rect_pts = None
+        return False
+
+    def detect(self, frame, force_redetect=False):
+        self.worker.stop()
+        if self.found:
+            self.find_map(self.shift)
+            return True, self.H, None
+        return False, None, None
+
+
+@pytest.mark.parametrize('found, shift, tracking, generation', [
+    (True, 5, True, 1),     # same place: the hand and its taps must survive
+    (True, 60, True, 2),    # the map moved
+    (False, 0, False, 1),   # the map is gone
+])
+def test_a_failed_check_publishes_only_the_result(found, shift, tracking, generation):
+    """
+    The check used to publish "no map" before it searched again. The main loop
+    saw no map for those frames and dropped the hand, so the zone under the
+    finger went silent every few seconds.
+    """
+    detector = RecheckDetector(found, shift)
+    frames = queue.Queue(maxsize=1)
+    worker = SIFTWorker(detector, frames, threading.Lock(), mirror=MirrorState('off'))
+    detector.worker = worker
+    detector.find_map()
+    worker._publish()
+    published = []
+    publish = worker._publish
+    worker._publish = lambda: (publish(), published.append(worker.snapshot))
+    frames.put_nowait(np.zeros((16, 16), dtype=np.uint8))
+
+    worker.run()
+
+    assert [snap.tracking for snap in published] == [tracking]
+    assert published[0].detect_generation == generation

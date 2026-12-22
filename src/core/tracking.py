@@ -21,8 +21,10 @@ class TrackingSnapshot:
         tracking: True while the detector holds a valid homography.
         age: Frames since the last successful detection.
         status_text: Display string, rendered by the thread that owns the state.
-        detect_generation: Monotonic counter, incremented once per successful
-            homography. A consumer flashes the tracking rectangle when the value
+        detect_generation: Monotonic counter, incremented when the map is found
+            anew or its corners moved past VALIDATION_POSITION_THRESHOLD. It is
+            part of context, so a change drops the hand and pending taps.
+            A consumer flashes the tracking rectangle when the value
             differs from the one it last saw; nothing has to be cleared, so a
             detection landing between two reads cannot be missed.
     """

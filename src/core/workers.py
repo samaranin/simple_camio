@@ -9,6 +9,7 @@ import threading
 import queue
 import time
 import cv2 as cv
+import numpy as np
 import logging
 from src.config import WorkerConfig, SIFTConfig, CameraConfig
 from src.core.mirror import MirrorState
@@ -338,16 +339,14 @@ class SIFTWorker(threading.Thread):
                         self._last_validation_ts = now
                         # Thresholds default to SIFTConfig.VALIDATION_MIN_MATCHES
                         # and VALIDATION_POSITION_THRESHOLD.
-                        valid = self.sift_detector.quick_validate_position(frame)
-                        if not valid:
-                            # Mark stale and proceed to re-detection
-                            self.sift_detector.requires_homography = True
-                            self.sift_detector.last_rect_pts = None
-                            self.sift_detector.H = None
-                            self._publish()
-                        else:
+                        if self.sift_detector.quick_validate_position(frame):
                             self._publish()
                             continue
+                        # Re-detect now and publish only the result: a
+                        # "no map" snapshot in between drops the hand.
+                        self.sift_detector.requires_homography = True
+                        self.sift_detector.last_rect_pts = None
+                        self.sift_detector.H = None
 
                 # Need to detect/re-detect homography
                 detected = False
@@ -466,8 +465,12 @@ class SIFTWorker(threading.Thread):
         d = self.sift_detector
 
         if d.homography_updated:
-            self._generation += 1
             d.homography_updated = False
+            # A map found again in the same place is not a new context.
+            old = self.snapshot.rect_pts
+            if (old is None or d.last_rect_pts is None or np.linalg.norm(
+                    d.last_rect_pts - old, axis=-1).max() > SIFTConfig.VALIDATION_POSITION_THRESHOLD):
+                self._generation += 1
 
         snapshot = TrackingSnapshot(
             H=None if d.requires_homography else d.H,
